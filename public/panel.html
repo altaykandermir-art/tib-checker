@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TR Monitor</title>
+<style>
+:root{
+  --bg:#080a10; --panel:#11141d; --panel2:#161a26; --line:#222838; --line2:#2c3346;
+  --txt:#eef1f7; --muted:#8b93a7; --faint:#5c6477;
+  --ok:#34d399; --okb:#0f3d31; --bad:#f87171; --badb:#43161a; --warn:#fbbf24; --warnb:#3d2f10;
+  --acc:#7c8cff; --acc2:#6366f1; --accb:#1a1d3a;
+  --r:14px; --shadow:0 1px 2px rgba(0,0,0,.5),0 12px 30px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box;}
+html,body{height:100%;}
+body{margin:0;background:var(--bg);color:var(--txt);
+  font:14px/1.55 "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  display:grid;grid-template-columns:248px 1fr;}
+::-webkit-scrollbar{width:10px;height:10px;}
+::-webkit-scrollbar-thumb{background:#252c3c;border-radius:8px;border:2px solid var(--bg);}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;}
+input,textarea{font:inherit;}
+
+/* ---------- sidebar ---------- */
+aside{background:linear-gradient(180deg,#0d1018,#0a0c12);border-right:1px solid var(--line);
+  padding:22px 18px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;}
+.brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:16px;letter-spacing:.2px;padding:4px 8px 20px;}
+.brand .mark{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 6px 18px rgba(99,102,241,.5);font-size:16px;}
+.nav{display:flex;flex-direction:column;gap:3px;}
+.nav a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;color:var(--muted);font-weight:600;}
+.nav a.active{background:var(--accb);color:var(--txt);}
+.nav a:hover{background:#161a26;color:var(--txt);}
+.side-foot{margin-top:auto;display:flex;flex-direction:column;gap:10px;}
+.proxybox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 13px;}
+.proxybox .t{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;}
+.proxybox .v{font-size:12.5px;color:var(--muted);margin-top:3px;display:flex;align-items:center;gap:7px;}
+.led{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 9px var(--ok);}
+.keyfield{display:flex;gap:6px;}
+.keyfield input{flex:1;min-width:0;background:#0a0e16;border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:8px 10px;font-size:12px;}
+
+/* ---------- main ---------- */
+main{min-width:0;display:flex;flex-direction:column;height:100vh;overflow:auto;}
+.top{position:sticky;top:0;z-index:4;background:rgba(8,10,16,.85);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);padding:18px 30px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;}
+.top h1{font-size:19px;margin:0;font-weight:700;}
+.top .sub{color:var(--muted);font-size:12.5px;}
+.grow{flex:1;}
+.search{position:relative;}
+.search input{width:240px;background:var(--panel);border:1px solid var(--line);color:var(--txt);
+  border-radius:10px;padding:9px 12px 9px 34px;}
+.search input:focus{outline:none;border-color:var(--acc);}
+.search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);opacity:.5;}
+.btn{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-weight:700;padding:10px 16px;display:inline-flex;gap:7px;align-items:center;box-shadow:0 8px 20px rgba(99,102,241,.35);}
+.btn:hover{filter:brightness(1.08);}
+.btn.ghost{background:var(--panel);border:1px solid var(--line);color:var(--txt);box-shadow:none;}
+.btn.sm{padding:6px 11px;font-size:12.5px;}
+.btn.danger{background:transparent;border:1px solid var(--bad);color:var(--bad);}
+
+.content{padding:24px 30px 60px;}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:22px;}
+.stat{background:linear-gradient(180deg,var(--panel),#0f121b);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;box-shadow:var(--shadow);position:relative;overflow:hidden;}
+.stat .n{font-size:32px;font-weight:800;line-height:1;letter-spacing:-.5px;}
+.stat .l{color:var(--muted);font-size:12px;margin-top:8px;text-transform:uppercase;letter-spacing:.05em;font-weight:600;}
+.stat .spark{position:absolute;right:-10px;bottom:-10px;font-size:54px;opacity:.06;}
+.stat.ok .n{color:var(--ok);} .stat.bad .n{color:var(--bad);} .stat.acc .n{color:var(--acc);}
+
+.tabs{display:flex;gap:6px;margin-bottom:14px;}
+.tab{padding:7px 14px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--muted);font-weight:600;font-size:13px;}
+.tab.active{background:var(--accb);border-color:var(--acc2);color:var(--txt);}
+.tab:hover{color:var(--txt);}
+
+.table{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;box-shadow:var(--shadow);}
+.trow{display:grid;grid-template-columns:minmax(220px,360px) 120px minmax(320px,560px) 72px 156px 130px minmax(0,1fr);gap:14px;align-items:center;
+  padding:13px 20px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .12s;}
+.trow:last-child{border-bottom:0;}
+.trow:hover{background:#141826;}
+.trow.head{cursor:default;background:#0e1119;color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;}
+.trow.head:hover{background:#0e1119;}
+.pname{font-weight:700;display:flex;align-items:center;gap:9px;}
+.caret{color:var(--faint);transition:transform .15s;display:inline-block;}
+.trow.open .caret{transform:rotate(90deg);}
+.pbrand{color:var(--faint);font-size:12px;font-weight:500;}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:12px;font-weight:700;}
+.pill.ok{background:var(--okb);color:var(--ok);} .pill.bad{background:var(--badb);color:var(--bad);} .pill.muted{background:#1b202e;color:var(--muted);}
+.pill .led{width:7px;height:7px;}
+.chips{display:flex;gap:5px;flex-wrap:wrap;align-items:center;}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:7px;background:#10131c;border:1px solid var(--line);color:var(--muted);}
+.chip b{color:var(--faint);font-weight:700;}
+.chip .d{width:6px;height:6px;border-radius:50%;}
+.d.g{background:var(--ok);} .d.r{background:var(--bad);}
+.tl{display:flex;gap:2px;}
+.tl i{width:6px;height:14px;border-radius:2px;background:#222a3a;display:inline-block;}
+.tl i.g{background:var(--ok);} .tl i.r{background:var(--bad);}
+.muted{color:var(--muted);font-size:12.5px;} .faint{color:var(--faint);font-size:12px;}
+.actions{display:flex;gap:7px;justify-content:flex-end;}
+
+.detail{grid-column:1/-1;padding:6px 4px 10px;}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;}
+.grp{background:#0d1019;border:1px solid var(--line);border-radius:11px;padding:13px 15px;}
+.grp h4{margin:0 0 9px;font-size:10.5px;color:var(--faint);text-transform:uppercase;letter-spacing:.07em;}
+.route{display:flex;gap:9px;padding:4px 0;font-size:12.5px;align-items:baseline;}
+.route .ic{font-weight:800;flex:0 0 auto;}
+.route.ok .ic{color:var(--ok);} .route.bad .ic{color:var(--bad);}
+.route .u{word-break:break-all;} .route .x{color:var(--faint);font-size:11.5px;}
+
+.empty{padding:60px;text-align:center;color:var(--muted);}
+.empty .big{font-size:40px;opacity:.4;margin-bottom:10px;}
+
+/* modal */
+.overlay{position:fixed;inset:0;background:rgba(4,6,12,.65);backdrop-filter:blur(3px);display:none;place-items:center;z-index:20;}
+.overlay.show{display:grid;}
+.modal{width:460px;max-width:92vw;background:var(--panel);border:1px solid var(--line2);border-radius:18px;padding:24px;box-shadow:0 30px 80px rgba(0,0,0,.6);}
+.modal h3{margin:0 0 4px;font-size:17px;}
+.modal label{display:block;font-size:12px;color:var(--muted);margin:14px 0 6px;font-weight:600;}
+.modal input,.modal textarea{width:100%;background:#0a0e16;border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:11px 13px;}
+.modal input:focus,.modal textarea:focus{outline:none;border-color:var(--acc);}
+.modal textarea{min-height:110px;resize:vertical;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;}
+.modal .foot{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;}
+
+#toast{position:fixed;right:24px;bottom:24px;display:flex;flex-direction:column;gap:10px;z-index:40;}
+.toast{background:var(--panel2);border:1px solid var(--line2);border-left:3px solid var(--acc);border-radius:10px;padding:12px 16px;box-shadow:var(--shadow);min-width:220px;animation:slin .25s ease;}
+.toast.ok{border-left-color:var(--ok);} .toast.bad{border-left-color:var(--bad);}
+@keyframes slin{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+@media(max-width:860px){body{grid-template-columns:1fr;} aside{display:none;} .stats{grid-template-columns:repeat(2,1fr);}
+  .trow{grid-template-columns:1.4fr auto;} .trow .col-hide{display:none;}}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><span class="mark">🛡️</span> TR Monitor</div>
+  <nav class="nav">
+    <a class="active">▦ Dashboard</a>
+    <a onclick="runAll()">↻ Run full sweep</a>
+  </nav>
+  <div class="side-foot">
+    <div class="proxybox">
+      <div class="t">Proxy vantage</div>
+      <div class="v"><span class="led"></span> DataImpulse · TR mobile</div>
+    </div>
+    <div class="proxybox">
+      <div class="t">API key</div>
+      <div class="keyfield" style="margin-top:7px;">
+        <input id="apikey" placeholder="optional" />
+        <button class="btn ghost sm" onclick="saveKey()">save</button>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<main>
+  <div class="top">
+    <div><h1>Dashboard</h1><div class="sub" id="sweep">—</div></div>
+    <div class="grow"></div>
+    <div class="search">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>
+      <input id="q" placeholder="Search domains…" oninput="render()" />
+    </div>
+    <button class="btn ghost sm" onclick="load()">↻</button>
+    <button class="btn" onclick="openModal()">+ Add domain</button>
+  </div>
+
+  <div class="content">
+    <div class="stats">
+      <div class="stat acc"><div class="n" id="s-total">0</div><div class="l">Properties</div><div class="spark">▦</div></div>
+      <div class="stat ok"><div class="n" id="s-ok">0</div><div class="l">Healthy</div><div class="spark">✓</div></div>
+      <div class="stat bad"><div class="n" id="s-bad">0</div><div class="l">Problem</div><div class="spark">!</div></div>
+      <div class="stat"><div class="n" id="s-routes">0</div><div class="l">Routes watched</div><div class="spark">⇄</div></div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" data-f="all" onclick="setFilter('all')">All</div>
+      <div class="tab" data-f="HEALTHY" onclick="setFilter('HEALTHY')">Healthy</div>
+      <div class="tab" data-f="PROBLEM" onclick="setFilter('PROBLEM')">Problem</div>
+      <div class="tab" data-f="PENDING" onclick="setFilter('PENDING')">Pending</div>
+    </div>
+
+    <div class="table" id="table"></div>
+  </div>
+</main>
+
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <h3>Add a property</h3>
+    <p class="muted" style="margin:4px 0 0;">One brand per entry. List the main domain + every mirror/CDN domain and redirect URL — one per line. AMP caches are added automatically.</p>
+    <label>Name <span class="faint">(optional)</span></label>
+    <input id="f-name" placeholder="casilotuyelik" />
+    <label>Brand keyword <span class="faint">(content check)</span></label>
+    <input id="f-brand" placeholder="casilot" />
+    <label>Domains / URLs</label>
+    <textarea id="f-routes" placeholder="casilotuyelik.com&#10;casilotuyelik.xyz&#10;https://your-redirect.com/"></textarea>
+    <div class="foot">
+      <button class="btn ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="addProp()">Add &amp; check</button>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+let KEY=localStorage.getItem('trbc_key')||''; $('#apikey').value=KEY;
+let DATA=[], FILTER='all', EXPANDED=new Set();
+function saveKey(){KEY=$('#apikey').value.trim();localStorage.setItem('trbc_key',KEY);toast('API key saved');load();}
+function hdrs(){const h={'Content-Type':'application/json'};if(KEY)h['X-API-Key']=KEY;return h;}
+const esc=s=>(s||'').replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+const short=u=>u.replace(/^https?:\/\//,'').replace(/\/$/,'');
+const fmt=iso=>{try{return new Date(iso).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});}catch{return iso||'—';}};
+function toast(msg,kind){const t=document.createElement('div');t.className='toast '+(kind||'');t.textContent=msg;$('#toast').appendChild(t);setTimeout(()=>t.remove(),3500);}
+
+function kindOf(url,name){const h=short(url).split('/')[0];if(h.includes('cdn.ampproject.org'))return'amp';if(h===name)return'main';return'mirror';}
+function chip(label,arr){if(!arr.length)return'';const up=arr.filter(r=>r.usable).length;const dots=arr.map(r=>`<span class="d ${r.usable?'g':'r'}"></span>`).join('');return `<span class="chip"><b>${label}</b> ${dots} ${up}/${arr.length}</span>`;}
+function domChip(r){const h=short(r.url).split('/')[0];return `<span class="chip" title="${esc(r.detail||'')}"><span class="d ${r.usable?'g':'r'}"></span>${esc(h)}</span>`;}
+function timeline(h){return '<span class="tl">'+(h||[]).slice(-12).map(x=>`<i class="${x.status==='HEALTHY'?'g':x.status==='PROBLEM'?'r':''}" title="${fmt(x.t)}: ${x.status}"></i>`).join('')+'</span>';}
+function group(routes,name){const g={main:[],mirror:[],amp:[]};for(const r of routes)g[kindOf(r.url,name)].push(r);return g;}
+function routeRow(r){const info=r.usable?((r.bytes?Math.round(r.bytes/1024)+'KB':'ok')+(r.latencyMs?' · '+r.latencyMs+'ms':'')):esc(r.detail||r.status);
+  return `<div class="route ${r.usable?'ok':'bad'}"><span class="ic">${r.usable?'✓':'✗'}</span><span class="u">${esc(short(r.url).replace('.cdn.ampproject.org','…amp'))}<br><span class="x">${info}</span></span></div>`;}
+
+function render(){
+  const q=$('#q').value.trim().toLowerCase();
+  const t=$('#table'); let rows='';
+  rows+=`<div class="trow head"><div>Property</div><div>Status</div><div class="col-hide">Routes</div><div class="col-hide">Cert</div><div class="col-hide">Last check</div><div></div></div>`;
+  let shown=0;
+  for(const p of DATA){
+    const st=p.last, status=st?st.status:'PENDING';
+    if(FILTER!=='all'&&status!==FILTER)continue;
+    if(q&&!(p.name.includes(q)||(p.brand||'').includes(q)))continue;
+    shown++;
+    const open=EXPANDED.has(p.name);
+    const pill=status==='HEALTHY'?'<span class="pill ok"><span class="led"></span>Healthy</span>'
+      :status==='PROBLEM'?'<span class="pill bad"><span class="led" style="background:var(--bad);box-shadow:0 0 9px var(--bad)"></span>Problem</span>'
+      :'<span class="pill muted">○ '+status+'</span>';
+    let chips='<span class="faint">not checked</span>';
+    if(st){const g=group(st.routes,p.name);
+      const origins=[...g.main,...g.mirror];
+      chips=origins.map(domChip).join('')+chip('AMP',g.amp)+' '+timeline(st.history);}
+    const cert=st&&st.cert?(st.cert.daysToExpiry+'d'):'—';
+    rows+=`<div class="trow ${open?'open':''}" onclick="toggle('${p.name}')">
+      <div class="pname"><span class="caret">▸</span>${esc(p.name)} <span class="pbrand">${esc(p.brand||'')}</span></div>
+      <div>${pill}</div>
+      <div class="chips col-hide">${chips}</div>
+      <div class="col-hide ${st&&st.cert&&st.cert.daysToExpiry<14?'':''}" style="${st&&st.cert&&st.cert.daysToExpiry<14?'color:var(--bad)':''}">${cert}</div>
+      <div class="muted col-hide">${st?fmt(st.checkedAt):'—'}</div>
+      <div class="actions" onclick="event.stopPropagation()">
+        <button class="btn ghost sm" onclick="checkNow('${p.name}')">check</button>
+        <button class="btn danger sm" onclick="del('${p.name}')">✕</button>
+      </div>`;
+    if(open&&st){const g=group(st.routes,p.name);
+      rows+=`<div class="detail"><div class="groups">
+        ${g.main.length?`<div class="grp"><h4>Main domain</h4>${g.main.map(routeRow).join('')}</div>`:''}
+        ${g.mirror.length?`<div class="grp"><h4>CDN / mirror domains</h4>${g.mirror.map(routeRow).join('')}</div>`:''}
+        ${g.amp.length?`<div class="grp"><h4>AMP cache</h4>${g.amp.map(routeRow).join('')}</div>`:''}
+      </div></div>`;}
+    rows+=`</div>`;
+  }
+  if(!DATA.length)t.innerHTML=`<div class="empty"><div class="big">🛰️</div>No domains yet.<br><span class="faint">Click “+ Add domain” to start monitoring.</span></div>`;
+  else if(!shown)t.innerHTML=rows+`<div class="empty faint">No properties match.</div>`;
+  else t.innerHTML=rows;
+}
+function toggle(n){EXPANDED.has(n)?EXPANDED.delete(n):EXPANDED.add(n);render();}
+function setFilter(f){FILTER=f;document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.f===f));render();}
+
+async function load(){
+  try{DATA=await(await fetch('/api/properties',{headers:hdrs()})).json();}
+  catch(e){toast('load failed: '+e.message,'bad');return;}
+  let ok=0,bad=0,routes=0,last=null;
+  for(const p of DATA){const st=p.last;if(!st)continue;if(st.status==='HEALTHY')ok++;if(st.status==='PROBLEM')bad++;routes+=st.routes.length;if(!last||st.checkedAt>last)last=st.checkedAt;}
+  $('#s-total').textContent=DATA.length;$('#s-ok').textContent=ok;$('#s-bad').textContent=bad;$('#s-routes').textContent=routes;
+  $('#sweep').textContent=last?('Last sweep '+fmt(last)):'No sweep yet';
+  render();
+}
+function openModal(){$('#overlay').classList.add('show');$('#f-name').focus();}
+function closeModal(){$('#overlay').classList.remove('show');}
+async function addProp(){
+  const body=JSON.stringify({name:$('#f-name').value,brand:$('#f-brand').value,routes:$('#f-routes').value});
+  const r=await(await fetch('/api/properties',{method:'POST',headers:hdrs(),body})).json();
+  if(r.ok){toast('Added '+r.property.name+' — checking…','ok');$('#f-name').value=$('#f-brand').value=$('#f-routes').value='';closeModal();load();checkNow(r.property.name);}
+  else toast('✗ '+r.error,'bad');
+}
+async function del(n){if(!confirm('Remove '+n+'?'))return;await fetch('/api/properties/'+n,{method:'DELETE',headers:hdrs()});toast('Removed '+n);load();}
+async function checkNow(n){toast('Checking '+n+'…');await fetch('/api/properties/'+n+'/check',{method:'POST',headers:hdrs()});load();}
+async function runAll(){await fetch('/api/run',{method:'POST',headers:hdrs()});toast('Full sweep started','ok');setTimeout(load,4000);}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+load(); setInterval(load,15000);
+</script>
+</body>
+</html>

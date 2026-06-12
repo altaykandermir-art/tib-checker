@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>BTK Monitor</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161922;
+    --panel-2: #1d2230;
+    --border: #2a3142;
+    --text: #e6e9ef;
+    --muted: #8a93a6;
+    --accent: #5b8def;
+    --ok: #2ecc71;
+    --blocked: #ef4444;
+    --warn: #f59e0b;
+    --gray: #6b7280;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 12px 20px; display: flex; align-items: center; gap: 16px;
+  }
+  header h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: .3px; }
+  header .spacer { flex: 1; }
+  header .meta { color: var(--muted); font-size: 12px; }
+  main { padding: 20px; max-width: 1200px; margin: 0 auto; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px; margin-bottom: 16px;
+  }
+  .panel h2 {
+    margin: 0 0 12px 0; font-size: 13px; font-weight: 600;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 1px;
+  }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex-shrink: 0; }
+  input[type=text], input[type=url] {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 12px; border-radius: 6px; font: inherit; outline: none; min-width: 240px;
+  }
+  input:focus { border-color: var(--accent); }
+  button {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 14px; border-radius: 6px; font: inherit; cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover { background: #252a3a; border-color: #3a4258; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #4a7ade; }
+  button.danger { color: var(--blocked); }
+  button.danger:hover { background: rgba(239,68,68,.12); border-color: var(--blocked); }
+  button.small { padding: 4px 10px; font-size: 12px; }
+  .badge {
+    display: inline-block; padding: 3px 10px; border-radius: 12px;
+    font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase;
+  }
+  .badge.ok { background: rgba(46,204,113,.15); color: var(--ok); }
+  .badge.blocked { background: rgba(239,68,68,.18); color: var(--blocked); }
+  .badge.warn { background: rgba(245,158,11,.15); color: var(--warn); }
+  .badge.gray { background: rgba(107,114,128,.18); color: var(--gray); }
+  .badge.running { background: rgba(46,204,113,.15); color: var(--ok); }
+  .badge.stopped { background: rgba(107,114,128,.18); color: var(--gray); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+  tr:last-child td { border-bottom: none; }
+  td.reason { color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  td.actions { text-align: right; white-space: nowrap; }
+  td.actions button { margin-left: 6px; }
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,.6);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    padding: 20px; max-width: 900px; width: 90%; max-height: 85vh; overflow: auto;
+  }
+  .modal h3 { margin: 0 0 16px 0; }
+  .modal-close { float: right; }
+  .logs {
+    font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
+    padding: 12px; max-height: 240px; overflow-y: auto; white-space: pre-wrap;
+  }
+  .log-line { display: flex; gap: 10px; padding: 2px 0; }
+  .log-time { color: var(--muted); flex-shrink: 0; }
+  .log-tag { width: 70px; flex-shrink: 0; font-weight: 600; }
+  .log-tag.ok { color: var(--ok); }
+  .log-tag.blocked { color: var(--blocked); }
+  .log-tag.warn, .log-tag.skip { color: var(--warn); }
+  .log-tag.error { color: var(--blocked); }
+  .log-tag.info { color: var(--muted); }
+  .empty { color: var(--muted); text-align: center; padding: 20px; font-style: italic; }
+  details summary { cursor: pointer; user-select: none; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+  details[open] summary { margin-bottom: 12px; }
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; background: var(--panel-2);
+    border: 1px solid var(--border); border-left: 3px solid var(--accent);
+    padding: 12px 16px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,.3);
+    opacity: 0; transform: translateY(10px); transition: opacity .2s, transform .2s;
+    pointer-events: none; max-width: 360px;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.error { border-left-color: var(--blocked); }
+  .toast.success { border-left-color: var(--ok); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>BTK Monitor</h1>
+  <span id="schedStatus" class="badge stopped">stopped</span>
+  <span class="meta" id="schedMeta"></span>
+  <div class="spacer"></div>
+  <button id="btnStart" class="primary">Start</button>
+  <button id="btnStop">Stop</button>
+  <button id="btnRunNow">Check all now</button>
+</header>
+
+<main>
+
+  <div class="panel">
+    <h2>Add domain</h2>
+    <div class="row">
+      <input type="text" id="newDomain" placeholder="example.com" />
+      <button id="btnAdd" class="primary">Add</button>
+      <button id="btnReload">Reload from file</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Monitored domains <span id="domainCount" class="meta"></span></h2>
+    <table id="domainTable">
+      <thead>
+        <tr>
+          <th>Domain</th>
+          <th>Status</th>
+          <th>Reason</th>
+          <th>Last checked</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="domainBody"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <details>
+      <summary>Settings</summary>
+      <div style="display: grid; grid-template-columns: max-content 1fr; gap: 12px 16px; align-items: center;">
+        <label>Proxy</label>
+        <div class="row">
+          <button id="btnProxy" class="small">…</button>
+          <span class="meta" id="proxyHost"></span>
+        </div>
+
+        <label>Schedule (cron)</label>
+        <div class="row">
+          <input type="text" id="cronInput" style="min-width: 220px;">
+          <button id="btnSetCron" class="small">Update</button>
+          <span class="meta">e.g. */10 * * * *</span>
+        </div>
+
+        <label>Slack webhook</label>
+        <div class="row">
+          <input type="url" id="slackInput" style="min-width: 360px;" placeholder="https://hooks.slack.com/services/...">
+          <button id="btnSetSlack" class="small primary">Set</button>
+          <button id="btnSlackTest" class="small">Send test</button>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div class="panel">
+    <h2>Recent activity</h2>
+    <div class="logs" id="logsBox"></div>
+  </div>
+
+</main>
+
+<div class="modal-backdrop" id="modal">
+  <div class="modal">
+    <button class="modal-close small" onclick="closeModal()">Close</button>
+    <h3 id="modalTitle"></h3>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = sel => document.querySelector(sel);
+let toastTimer = null;
+
+function toast(msg, kind = '') {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + kind;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: { 'Content-Type': 'application/json' },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(err.error || res.statusText);
+  }
+  return res.json();
+}
+
+function statusBadge(status) {
+  const cls = status === 'OK' ? 'ok'
+    : status === 'BLOCKED' ? 'blocked'
+    : status ? 'warn'
+    : 'gray';
+  return `<span class="badge ${cls}">${status || '-'}</span>`;
+}
+
+function fmtTime(iso) {
+  if (!iso) return '-';
+  return iso.replace('T', ' ').substring(0, 19);
+}
+
+async function refreshStatus() {
+  try {
+    const s = await api('/api/status');
+    $('#schedStatus').textContent = s.schedule.running ? 'running' : 'stopped';
+    $('#schedStatus').className = 'badge ' + (s.schedule.running ? 'running' : 'stopped');
+    $('#schedMeta').textContent = `${s.schedule.cron}  •  proxy ${s.proxy.enabled ? 'ON' : 'OFF'}  •  slack ${s.slack.configured ? 'OK' : 'not set'}`;
+    $('#proxyHost').textContent = `${s.proxy.host}:${s.proxy.port}`;
+    $('#btnProxy').textContent = s.proxy.enabled ? 'ON' : 'OFF';
+    $('#btnProxy').className = 'small ' + (s.proxy.enabled ? 'primary' : '');
+    if (document.activeElement !== $('#cronInput')) $('#cronInput').value = s.schedule.cron;
+    if (document.activeElement !== $('#slackInput') && !$('#slackInput').dataset.touched) {
+      $('#slackInput').value = s.slack.webhook || '';
+    }
+  } catch (e) { console.error(e); }
+}
+
+async function refreshDomains() {
+  try {
+    const rows = await api('/api/domains');
+    $('#domainCount').textContent = rows.length ? `(${rows.length})` : '';
+    const tbody = $('#domainBody');
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="empty">No domains yet — add one above</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(r => `
+      <tr>
+        <td>${escapeHtml(r.domain)}</td>
+        <td>${statusBadge(r.last_status)}</td>
+        <td class="reason">${escapeHtml(r.last_reason || '-')}</td>
+        <td class="reason">${fmtTime(r.last_checked_at)}</td>
+        <td class="actions">
+          <button class="small" onclick="checkNow('${r.domain}')">Check</button>
+          <button class="small" onclick="showHistory('${r.domain}')">History</button>
+          <button class="small danger" onclick="removeDomain('${r.domain}')">Remove</button>
+        </td>
+      </tr>
+    `).join('');
+  } catch (e) { console.error(e); }
+}
+
+async function refreshLogs() {
+  try {
+    const logs = await api('/api/logs');
+    const box = $('#logsBox');
+    if (!logs.length) { box.innerHTML = '<div class="empty">No activity yet</div>'; return; }
+    const wasAtBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+    box.innerHTML = logs.slice(-50).map(l => {
+      const t = l.time.substring(11, 19);
+      return `<div class="log-line"><span class="log-time">${t}</span><span class="log-tag ${l.tag}">[${l.tag}]</span><span>${escapeHtml(l.msg)}</span></div>`;
+    }).join('');
+    if (wasAtBottom) box.scrollTop = box.scrollHeight;
+  } catch (e) { console.error(e); }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function addDomain() {
+  const d = $('#newDomain').value.trim();
+  if (!d) return;
+  try {
+    const r = await api('/api/domains', { method: 'POST', body: { domain: d } });
+    if (r.added) toast('Added ' + r.domain, 'success');
+    else         toast('Already exists: ' + r.domain);
+    $('#newDomain').value = '';
+    refreshDomains();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function removeDomain(domain) {
+  if (!confirm(`Remove ${domain}?`)) return;
+  try {
+    await api('/api/domains/' + encodeURIComponent(domain), { method: 'DELETE' });
+    toast('Removed ' + domain, 'success');
+    refreshDomains();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function checkNow(domain) {
+  toast('Checking ' + domain + '...');
+  try {
+    const r = await api('/api/domains/' + encodeURIComponent(domain) + '/check', { method: 'POST' });
+    toast(domain + ' → ' + r.result.status, r.result.status === 'OK' ? 'success' : 'error');
+    refreshDomains();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function showHistory(domain) {
+  try {
+    const rows = await api('/api/domains/' + encodeURIComponent(domain) + '/history?limit=20');
+    $('#modalTitle').textContent = 'History — ' + domain;
+    if (rows.length === 0) {
+      $('#modalBody').innerHTML = '<div class="empty">No history yet</div>';
+    } else {
+      $('#modalBody').innerHTML = `
+        <table>
+          <thead><tr><th>Time</th><th>Status</th><th>Reason</th><th>HTTP</th></tr></thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr>
+                <td class="reason">${fmtTime(r.checked_at)}</td>
+                <td>${statusBadge(r.status)}</td>
+                <td class="reason">${escapeHtml(r.reason || '-')}</td>
+                <td class="reason">${r.http_status || '-'}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>`;
+    }
+    $('#modal').classList.add('open');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function closeModal() { $('#modal').classList.remove('open'); }
+
+$('#btnAdd').onclick = addDomain;
+$('#newDomain').addEventListener('keydown', e => { if (e.key === 'Enter') addDomain(); });
+$('#btnReload').onclick = async () => {
+  try {
+    const r = await api('/api/reload', { method: 'POST' });
+    toast(`Synced from file: ${r.total} total, +${r.added}, -${r.removed}`, 'success');
+    refreshDomains();
+  } catch (e) { toast(e.message, 'error'); }
+};
+
+$('#btnStart').onclick = async () => {
+  try { await api('/api/scheduler/start', { method: 'POST' }); toast('Scheduler started', 'success'); refreshStatus(); }
+  catch (e) { toast(e.message, 'error'); }
+};
+$('#btnStop').onclick = async () => {
+  try { await api('/api/scheduler/stop', { method: 'POST' }); toast('Scheduler stopped'); refreshStatus(); }
+  catch (e) { toast(e.message, 'error'); }
+};
+$('#btnRunNow').onclick = async () => {
+  try { await api('/api/scheduler/run', { method: 'POST' }); toast('Check started for all domains'); }
+  catch (e) { toast(e.message, 'error'); }
+};
+$('#btnProxy').onclick = async () => {
+  const cur = $('#btnProxy').textContent === 'ON';
+  try { await api('/api/proxy', { method: 'POST', body: { enabled: !cur } }); refreshStatus(); }
+  catch (e) { toast(e.message, 'error'); }
+};
+$('#btnSetCron').onclick = async () => {
+  const cron = $('#cronInput').value.trim();
+  if (!cron) return;
+  try { await api('/api/scheduler/interval', { method: 'POST', body: { cron } }); toast('Interval updated', 'success'); refreshStatus(); }
+  catch (e) { toast(e.message, 'error'); }
+};
+$('#slackInput').addEventListener('input', () => { $('#slackInput').dataset.touched = '1'; });
+$('#btnSetSlack').onclick = async () => {
+  const url = $('#slackInput').value.trim();
+  try {
+    await api('/api/slack/webhook', { method: 'POST', body: { url } });
+    toast(url ? 'Webhook set' : 'Webhook cleared', 'success');
+    delete $('#slackInput').dataset.touched;
+    refreshStatus();
+  } catch (e) { toast(e.message, 'error'); }
+};
+$('#btnSlackTest').onclick = async () => {
+  try {
+    const r = await api('/api/slack/test', { method: 'POST' });
+    if (r.skipped) toast('Webhook not set');
+    else if (r.ok) toast('Test message sent', 'success');
+    else           toast('Slack failed: ' + r.error, 'error');
+  } catch (e) { toast(e.message, 'error'); }
+};
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+async function tick() {
+  await Promise.all([refreshStatus(), refreshDomains(), refreshLogs()]);
+}
+tick();
+setInterval(tick, 5000);
+</script>
+
+</body>
+</html>

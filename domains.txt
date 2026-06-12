@@ -1,0 +1,8 @@
+# BTK Monitor — domains to watch
+# One domain per line. Lines starting with # are comments.
+# Edit this file and run "reload" in the REPL, OR restart the program.
+casinoslot293.com
+casinoper261.com
+hipercasino572.com
+casilot685.com
+896bahisnow.com
