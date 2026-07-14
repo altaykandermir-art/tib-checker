@@ -22,18 +22,46 @@ function proxyAgent(cfg) {
 // GET a route through the TR proxy and grade its health.
 //   markers : brand strings expected in the page (content-integrity check)
 //   minBytes: pages thinner than this are treated as empty/placeholder
+// Enough bytes to judge on-brand content + markers without pulling full pages.
+// We stream and abort once this much body has arrived — through the PAID proxy
+// full 2 MB GETs cost ~25 GB/mo at 850 domains; a ~64 KB slice answers the same
+// questions (status, thin/empty, brand markers, which live near the top).
+const CONTENT_SNIFF_BYTES = 64 * 1024;
+
 async function routeHealth(url, opts = {}) {
-  const { proxyConfig, useProxy = true, timeoutMs = 20000, markers = [], minBytes = 600 } = opts;
+  const { proxyConfig, useProxy = true, timeoutMs = 20000, markers = [], minBytes = 600,
+          sniffBytes = CONTENT_SNIFF_BYTES } = opts;
   const agent = useProxy ? proxyAgent(proxyConfig) : undefined;
   const started = Date.now();
   try {
     const res = await axios.get(url, {
       httpAgent: agent, httpsAgent: agent, proxy: false,
       timeout: timeoutMs, maxRedirects: 5, validateStatus: () => true,
-      responseType: 'text', maxContentLength: 2 * 1024 * 1024,
+      responseType: 'stream', maxContentLength: 2 * 1024 * 1024,
       headers: { 'User-Agent': UA, 'Accept-Language': 'tr-TR,tr;q=0.9,en;q=0.8' },
     });
-    const body = typeof res.data === 'string' ? res.data : String(res.data || '');
+    // Stream-and-abort: collect up to sniffBytes, then tear the socket down. The
+    // brand markers on these fronts sit near the top of the doc, so a head slice
+    // preserves marker detection while cutting proxy bandwidth ~30x.
+    // Accumulate raw Buffer chunks and decode ONCE at the end. Decoding per-chunk
+    // (chunk.toString) can split a multibyte UTF-8 char (Turkish ç/ş/ı in brand
+    // markers) at a 64KB chunk boundary → spurious OFF_BRAND. sniffBytes is a
+    // byte budget, so we still abort the socket once ~64KB of body has arrived.
+    const body = await new Promise((resolve, reject) => {
+      const chunks = [];
+      let bytesReceived = 0;
+      let done = false;
+      const decode = () => Buffer.concat(chunks).toString('utf8');
+      const finish = () => { if (done) return; done = true; res.data.destroy(); resolve(decode()); };
+      res.data.on('data', chunk => {
+        chunks.push(chunk);
+        bytesReceived += chunk.length;
+        if (bytesReceived >= sniffBytes) finish();
+      });
+      res.data.on('end', () => { if (!done) { done = true; resolve(decode()); } });
+      res.data.on('close', () => { if (!done) { done = true; resolve(decode()); } });
+      res.data.on('error', err => { if (!done) { done = true; reject(err); } });
+    });
     const latencyMs = Date.now() - started;
     const finalUrl = res.request?.res?.responseUrl || url;
     const bytes = body.length;

@@ -58,13 +58,24 @@ async function checkRoute(url, opts) {
 
   // 1) Block check (quorum). One confirmed SNI-RST/MITM on any sampled exit ⇒
   //    BLOCKED ⇒ unhealthy, regardless of whether content would load.
+  let certMisconfig = null;
   for (let i = 0; i < samples; i++) {
     const d = await differentialProbe(host, diffOpts);
     if (d.status === 'BLOCKED') {
       return { url, usable: false, status: 'BLOCKED', blockStatus: 'BLOCKED',
                detail: `BLOCKED in TR — ${d.reason}`, confidence: d.confidence };
     }
+    // CERT_MISCONFIG is a site/cert health issue (cert doesn't cover host), NOT a
+    // BTK block. Remember it but keep sampling for a real block on another exit.
+    if (d.status === 'CERT_MISCONFIG' && !certMisconfig) certMisconfig = d;
     // OK / SUSPICIOUS on this exit → not a confirmed block; keep sampling.
+  }
+  // Not BTK-blocked, but the cert doesn't cover the host on every sample ⇒ the
+  // site is not usable/healthy. Report it as a cert issue, never "BTK blocked".
+  if (certMisconfig) {
+    return { url, usable: false, status: 'CERT_MISCONFIG', blockStatus: 'CERT_MISCONFIG',
+             detail: `cert/site issue — ${certMisconfig.reason} (not a BTK block)`,
+             confidence: certMisconfig.confidence };
   }
 
   // 2) Not blocked → confirm the domain actually opens with content. Many

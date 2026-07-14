@@ -17,10 +17,12 @@ function startWeb({ port, monitor, apiKey, inspectOpts, onLog }) {
     return res.status(401).json({ error: 'invalid or missing API key' });
   };
 
+  // Only /api/health and the static panel / `/` may stay open. Every route that
+  // returns domain data (the betting-domain portfolio + block statuses) is auth'd.
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
-  // Panel data: properties + last status merged.
-  app.get('/api/properties', (req, res) => {
+  // Panel data: properties + last status merged. AUTH: exposes the full portfolio.
+  app.get('/api/properties', auth, (req, res) => {
     const st = monitor.getStatus();
     res.json(properties.list().map(p => ({ ...p, last: st[p.name] || null })));
   });
@@ -39,7 +41,9 @@ function startWeb({ port, monitor, apiKey, inspectOpts, onLog }) {
     if (!prop) return res.status(404).json({ error: 'not found' });
     try {
       const r = await inspectProperty(prop, inspectOpts());
-      monitor.apply(prop, { ...r, confirmed: true });
+      // `manual` lets an operator's HEALTHY re-check bypass the recovery streak;
+      // `confirmed` keeps a manual PROBLEM eligible to emit a DOWN alert.
+      monitor.apply(prop, { ...r, confirmed: true, manual: true });
       monitor.save();
       res.json(r);
     } catch (e) { res.status(500).json({ error: e.message }); }
@@ -65,7 +69,9 @@ function startWeb({ port, monitor, apiKey, inspectOpts, onLog }) {
     res.status(400).json({ error: 'use start|stop' });
   });
 
-  const host = process.env.BIND_HOST || '0.0.0.0';
+  // Default to loopback: never bind a public interface directly. Public exposure
+  // must go through an authenticated tunnel/reverse-proxy + firewall (set BIND_HOST).
+  const host = process.env.BIND_HOST || '127.0.0.1';
   app.listen(port, host, () => onLog('info', `panel + API on http://${host}:${port}`));
 }
 

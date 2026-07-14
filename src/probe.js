@@ -179,8 +179,12 @@ function certSuspect(cert, host) {
     return { suspect: true, reason: `TLS cert served is a sinkhole/self-signed MITM cert (issuer=${cn})`, confidence: 'certain' };
   }
   if (!covers) {
+    // Pure name-mismatch: real public CA, not self-signed, no BTK indicator — the
+    // cert just doesn't cover the host. On cheap .xyz/.cfd mirrors on shared
+    // hosting/CDNs this is a provisioning misconfig, NOT censorship. Flag it as a
+    // cert misconfig so the caller reports a site/cert problem, not a BTK block.
     const got = [...certNames(cert)].join(', ') || '(none)';
-    return { suspect: true, reason: `TLS cert does not cover ${host} (cert names: ${got})`, confidence: 'high' };
+    return { suspect: true, misconfig: true, reason: `TLS cert does not cover ${host} (cert names: ${got})`, confidence: 'high' };
   }
   return { suspect: false };
 }
@@ -286,6 +290,11 @@ async function differentialProbe(domain, opts = {}) {
     evidence.realSni.cert = p1.cert
       ? { subjectCN: p1.cert.subject?.CN || null, issuerCN: p1.cert.issuer?.CN || null }
       : null;
+    // Pure cert name-mismatch (misconfig) is a site/cert health issue, not a BTK
+    // block — return CERT_MISCONFIG so inspect.js reports it as such and it does
+    // not sail through the block debounce as "BLOCKED in TR".
+    if (cs.suspect && cs.misconfig) return done('CERT_MISCONFIG', cs.reason, cs.confidence);
+    // BTK-cert and self-signed/sinkhole MITM stay high-confidence BLOCKED.
     if (cs.suspect) return done('BLOCKED', cs.reason, cs.confidence);
     return done('OK', 'TLS ServerHello received (valid cert)', null);
   }
@@ -331,27 +340,33 @@ async function differentialProbe(domain, opts = {}) {
   const p3 = await probe({ connectHost: controlHost, servername: domain, ...cfg });
   evidence.sniOnControl = { outcome: p3.outcome, stage: p3.stage, error: p3.error || null };
 
-  // BLOCK RULE:
-  //   - An injected RST (p1=RST) is a reliable block signal on its own.
-  //   - A silent TIMEOUT is noisier (a flaky mobile path can fake it), so it is
-  //     only a confirmed block when it is corroborated PATH-INDEPENDENTLY — i.e.
-  //     the same SNI also cuts toward an unrelated healthy host (p3). A lone,
-  //     path-specific timeout is NOT alerted (→ SUSPICIOUS), which prevents
-  //     false "blocked" on not-blocked-but-flaky domains.
-  if (p1.outcome === 'TIMEOUT' && !isTlsCut(p3)) {
+  // BLOCK RULE — post-rotation.
+  //   Originally an injected RST (p1=RST) was trusted on its own: the differential
+  //   assumed all 4 arms share ONE exit, so transport noise (SNI-blind) could not
+  //   fake an SNI-specific cut. But DataImpulse rotates the exit PER REQUEST and
+  //   sessionFormat pinning is unused in production, so each probe() lands on a
+  //   different exit. The shared-path invariant is broken: an arm-specific RST on
+  //   one flaky exit can now produce a false SNI-specific pattern.
+  //   Fix: since we cannot pin the exit, an RST needs the SAME path-independent
+  //   corroboration a TIMEOUT already needed — the blocked SNI must ALSO cut
+  //   toward an unrelated healthy host (p3=isTlsCut). A lone p1 cut (RST or
+  //   TIMEOUT) that p3 does not reproduce is downgraded to SUSPICIOUS (silent),
+  //   not BLOCKED. (certSuspect BTK/self-signed MITM certs above are exempt —
+  //   they are a definitive censorship signature and never reach this path.)
+  if (!isTlsCut(p3)) {
     return done(
       'SUSPICIOUS',
-      `Path-specific SNI timeout (real SNI→TIMEOUT, benign SNI→OK, but SNI-on-control→${p3.outcome}) `
-      + `— not corroborated path-independently, treating as transport noise, not a confirmed block`,
+      `SNI ${cutKind} not corroborated path-independently under rotating exits `
+      + `(real SNI→${p1.outcome}, benign SNI→OK, but SNI-on-control→${p3.outcome}) `
+      + `— treating as transport noise, not a confirmed block`,
       null,
     );
   }
 
-  const confidence = isTlsCut(p3) || p1.outcome === 'RST' ? 'certain' : 'high';
   return done(
     'BLOCKED',
-    `SNI-specific TLS ${cutKind} (blocked SNI→${p1.outcome}, benign SNI→OK, control path→OK${isTlsCut(p3) ? `, SNI-on-control→${p3.outcome}` : ''})`,
-    confidence,
+    `SNI-specific TLS ${cutKind} (blocked SNI→${p1.outcome}, benign SNI→OK, control path→OK, SNI-on-control→${p3.outcome})`,
+    'certain',
   );
 }
 

@@ -61,7 +61,9 @@ function formatTestMessage() {
   return `[TEST] BTK Monitor Slack webhook is working. ${new Date().toISOString()}`;
 }
 
-function formatDailySummary(blockedDomains, liveness) {
+// `cap` bounds how many bullets we render (default 50) so a big block wave
+// can't blow Slack's text/block limits; overflow is summarised as "…and M more".
+function formatDailySummary(blockedDomains, liveness, cap = 50) {
   const time = new Date().toISOString().replace('T', ' ').substring(0, 16);
   const head = liveness ? `  Monitor: ${liveness}` : '';
   if (blockedDomains.length === 0) {
@@ -70,9 +72,10 @@ function formatDailySummary(blockedDomains, liveness) {
   const lines = [
     `[DAILY SUMMARY] ${time} — ${blockedDomains.length} domain(s) still BLOCKED:`,
   ];
-  for (const d of blockedDomains) {
+  for (const d of blockedDomains.slice(0, cap)) {
     lines.push(`  • ${d.domain} (${d.last_reason || '-'}, since ${d.last_checked_at || '-'})`);
   }
+  if (blockedDomains.length > cap) lines.push(`  …and ${blockedDomains.length - cap} more`);
   if (head) lines.push(head);
   return lines.join('\n');
 }
